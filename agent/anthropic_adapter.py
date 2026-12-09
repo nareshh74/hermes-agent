@@ -29,6 +29,7 @@ from agent.anthropic_message_convert import (
 from agent.errors import EmptyStreamError
 from agent.tool_history_as_text import tool_history_for_request
 
+from hermes_cli._subprocess_compat import windows_hide_flags
 from hermes_cli.version_info import get_version_info
 
 
@@ -299,6 +300,7 @@ def _detect_claude_code_version() -> str:
             result = subprocess.run(
                 [cmd, "--version"],
                 stdin=subprocess.DEVNULL, capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=5,
+                creationflags=windows_hide_flags(),
                 check=False,
             )
             if result.returncode == 0 and result.stdout.strip():

@@ -19,6 +19,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Literal, cast
 
+from hermes_cli._subprocess_compat import windows_hide_flags
 from hermes_cli.steward import UPDATE_MECHANISMS
 from hermes_cli.update_channel import STABLE_TAG_RE
 from hermes_cli._startup_fast import project_root_str
@@ -67,7 +68,7 @@ def _run_git(repo_dir: Path, *args: str) -> str | None:
         with tempfile.TemporaryFile() as out:
             result = subprocess.run(
                 ["git", *args], stdin=subprocess.DEVNULL, stdout=out, stderr=subprocess.DEVNULL, timeout=3, cwd=str(repo_dir),
-                check=False,
+                creationflags=windows_hide_flags(), check=False,
             )
             out.seek(0)
             value = out.read().decode("utf-8", "replace").strip()
@@ -237,6 +238,7 @@ def _git_version_info(repo_dir: Path, *, include_untracked: bool = False) -> Ver
             text=True, encoding="utf-8", errors="replace",
             timeout=3,
             cwd=str(repo_dir),
+            creationflags=windows_hide_flags(),
             check=False,
         )
         dirty = dirty_result.returncode == 0 and bool((dirty_result.stdout or "").strip())

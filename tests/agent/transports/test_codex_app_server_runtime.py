@@ -95,6 +95,22 @@ class TestCodexAppServerModule:
         assert ok is False
         assert msg
 
+    @pytest.mark.platforms("windows")
+    def test_check_binary_hides_console(self, monkeypatch) -> None:
+        import subprocess
+        from unittest.mock import Mock
+
+        from agent.transports.codex_app_server import check_codex_binary
+        from hermes_cli._subprocess_compat import windows_hide_flags
+
+        run = Mock(return_value=subprocess.CompletedProcess([], 0, "codex-cli 0.130.0"))
+        monkeypatch.setattr(subprocess, "run", run)
+
+        assert check_codex_binary() == (True, "0.130.0")
+        run.assert_called_once()
+        assert run.call_args.args == (["codex", "--version"],)
+        assert run.call_args.kwargs["creationflags"] == windows_hide_flags() == subprocess.CREATE_NO_WINDOW
+
 
 
 class TestCodexAppServerClose:
