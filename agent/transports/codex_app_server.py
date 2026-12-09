@@ -19,6 +19,7 @@ from typing import Any, Optional
 
 from agent.deadline import kill_process_tree
 from agent.transports.hermes_tools_mcp_server import HERMES_TOOLS_MCP_SERVER_NAME
+from hermes_cli._subprocess_compat import windows_hide_flags
 from tools.environments.local import hermes_subprocess_env
 
 MIN_CODEX_VERSION = (0, 125, 0)
@@ -141,7 +142,6 @@ class CodexAppServerClient:
         # Hide the console the codex child would otherwise flash on Windows (#56747).
         # Hide-only — stdio pipes stay intact for the app-server wire.
         # See #56747.
-        from hermes_cli._subprocess_compat import windows_hide_flags
 
         self._proc = subprocess.Popen(
             cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
@@ -363,7 +363,7 @@ def check_codex_binary(
     try:
         proc = subprocess.run(
             [codex_bin, "--version"], capture_output=True, text=True, encoding='utf-8', errors='replace',
-            timeout=10, stdin=subprocess.DEVNULL,
+            timeout=10, stdin=subprocess.DEVNULL, creationflags=windows_hide_flags(),
             check=False,
         )
     except FileNotFoundError:
