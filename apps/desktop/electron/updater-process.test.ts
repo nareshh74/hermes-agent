@@ -604,3 +604,26 @@ test('selectUpdateRoot prefers HERMES_DESKTOP_HERMES root and packaged slot chec
     await fs.rm(dir, { recursive: true, force: true })
   }
 })
+
+test.skipIf(process.platform === 'win32')(
+  'the ticket-minting launcher probe honours HERMES_PROBE_TIMEOUT_MS',
+  async (): Promise<void> => {
+    // The ticket path and the usability path must share one budget knob: a
+    // stalled machine must not time out ticket minting (which forgets the
+    // canonical endpoint) while the runtime probe itself still succeeds.
+    const dir: string = await realpathMkdtemp('launcher-budget-')
+    const launcher: string = await writeLauncher(dir, 'sleep 30')
+    vi.stubEnv('HERMES_PROBE_TIMEOUT_MS', '300')
+
+    try {
+      const started: number = Date.now()
+      assert.equal(launcherInstallDirectory(launcher), null)
+      assert.ok(
+        Date.now() - started < 5_000,
+        'the ticket probe must honour the configured budget instead of a hardcoded one'
+      )
+    } finally {
+      vi.unstubAllEnvs()
+    }
+  }
+)

@@ -3,7 +3,7 @@
 import json
 
 import agent.skill_utils as su
-from tools.mcp_tool_config import _load_mcp_config
+from tools.mcp.transport import _load_mcp_config
 
 
 def _setup(tmp_path, monkeypatch, trusted, keys=("mcp",)):
