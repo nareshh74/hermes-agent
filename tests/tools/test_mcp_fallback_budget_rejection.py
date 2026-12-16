@@ -1,7 +1,7 @@
 """Lower-priority fork MCP sources must not revive rejected native budgets."""
 import pytest
 
-from tools import mcp_tool_config
+from tools.mcp import transport as mcp_tool_config
 
 
 @pytest.mark.parametrize("source", ["_copilot_user_mcp_servers", "_project_mcp_servers"])

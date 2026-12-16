@@ -3,7 +3,7 @@
 import json
 import os
 
-from tools.mcp_tool_config import _load_mcp_config
+from tools.mcp.transport import _load_mcp_config
 
 
 def test_copilot_user_servers_merged(tmp_path, monkeypatch):
