@@ -576,8 +576,12 @@ export function ChatSidebar({
   // Seed the badge on mount and re-read it whenever the sockets are rebuilt
   // (a profile/channel switch bumps `version`).
   useEffect(() => {
-    refreshEffectiveModel()
+    let cancelled = false
+    queueMicrotask(() => {
+      if (!cancelled) refreshEffectiveModel()
+    })
     return () => {
+      cancelled = true
       modelRequest.current += 1
     }
   }, [refreshEffectiveModel, version])
