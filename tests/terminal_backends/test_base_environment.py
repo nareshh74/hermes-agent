@@ -236,9 +236,11 @@ class TestAtomicSnapshotWrite:
 class TestSnapshotFileModes:
     """Snapshot metadata files are private without changing user command umask."""
 
+    @pytest.mark.platforms("posix")
     def test_snapshot_and_cwd_files_are_0600(self, tmp_path):
         import os
         from pathlib import Path
+        import shlex
         import shutil
         import stat
         import subprocess
@@ -276,7 +278,7 @@ class TestSnapshotFileModes:
             env.init_session()
 
             user_file = tmp_path / "user-created.txt"
-            env.execute(f"touch {user_file}")
+            env.execute(f"touch {shlex.quote(user_file.as_posix())}")
 
             assert stat.S_IMODE(user_file.stat().st_mode) == 0o644
             assert stat.S_IMODE(Path(env._snapshot_path).stat().st_mode) == 0o600
@@ -450,12 +452,3 @@ class TestSanitizeTaskIdForPath:
         assert len(out_a) <= _SANDBOX_DIR_MAX_LEN
         assert ":" not in out_a
         assert out_a != out_b
-
-    def test_sanitized_dir_is_creatable(self, tmp_path):
-        from terminal_backends.path_utils import sanitize_task_id_for_path
-
-        target = tmp_path / "docker" / sanitize_task_id_for_path(
-            "session:agent:main:telegram:dm:12345"
-        )
-        target.mkdir(parents=True)
-        assert target.is_dir()

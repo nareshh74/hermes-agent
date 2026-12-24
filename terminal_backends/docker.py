@@ -145,8 +145,6 @@ def _is_volatile_mount_spec(spec: str) -> bool:
         return False  # the flag element itself, or a non-bind arg (tmpfs modes etc.)
     parsed = _split_volume_spec(spec)
     source = parsed[0] if parsed is not None else spec.split(":", 1)[0]
-    if _is_windows_drive_path(source):
-        return False  # drive-letter hosts can never be the POSIX process tempdir
     try:
         temp_root = os.path.realpath(tempfile.gettempdir())
         source_abs = os.path.realpath(os.path.abspath(os.path.expanduser(source)))
@@ -167,10 +165,17 @@ def _reuse_environment_fingerprint(*, image: str, mount_args: list[str], hermes_
     hash, so moving where that mount lands still forces a fresh container.
     """
     normalized_home = os.path.normcase(os.path.abspath(os.path.expanduser(hermes_home)))
-    canonical_mounts = [
-        (f"<volatile-tempdir-mount>:{spec.split(':', 1)[1]}"
-         if _is_volatile_mount_spec(spec) else spec)
-        for spec in mount_args]
+    canonical_mounts = []
+    for spec in mount_args:
+        if not _is_volatile_mount_spec(spec):
+            canonical_mounts.append(spec)
+            continue
+        parts = _volume_spec_parts(spec)
+        if parts is None:
+            canonical_mounts.append(spec)
+            continue
+        _, container, mode = parts
+        canonical_mounts.append(f"<volatile-tempdir-mount>:{container}" + (f":{mode}" if mode else ""))
     payload = json.dumps(
         {"image": image, "mount_args": canonical_mounts, "hermes_home": normalized_home},
         sort_keys=True, separators=(",", ":"))
@@ -241,7 +246,16 @@ def remove_workspace_containers(workspace_key: str, *, docker_exe: str | None = 
         nonzero="workspace container docker ps returned %d: %s")
     removed = 0
     for cid in (ln.strip() for ln in (listing.stdout if listing else "").splitlines() if ln.strip()):
-        result = _docker_query([docker, "rm", "-f", "-v", cid], timeout=30,
+        # Stop writers while inspect still describes the binds. As in the orphan sweep,
+        # plain rm leaves a concurrently restarted container for its own teardown.
+        stopped = _docker_query(
+            [docker, "stop", "-t", "0", cid], timeout=30,
+            fail="workspace container docker stop %s failed: %s", fail_args=(cid[:12],),
+            nonzero="workspace container docker stop %s returned %d: %s")
+        if stopped is None:
+            continue
+        strip_sandbox_privileges(docker, cid)
+        result = _docker_query([docker, "rm", "-v", cid], timeout=30,
                                fail="workspace container docker rm %s failed: %s", fail_args=(cid[:12],))
         if result is not None and result.returncode == 0:
             removed += 1
@@ -572,7 +586,7 @@ _RO_MOUNT_SOURCES = (
     ("get_cache_directory_mounts", False, "cache dir"))
 
 
-def _readonly_skill_mount_args() -> list[str]:
+def _readonly_skill_mount_args(*, include_caches: bool, cache_mounts: dict[str, str] | None = None) -> list[str]:
     """``-v host:container:ro`` args for credential files, skill dirs and cache dirs. Read-only so the
     container can authenticate/read but never modify host state. Missing or wrong-kind sources are
     skipped with a warning (Docker-in-Docker auto-creates a missing file source as a directory,
@@ -581,6 +595,9 @@ def _readonly_skill_mount_args() -> list[str]:
     try:
         import terminal_backends.credential_files as cf
         for getter, expects_file, noun in _RO_MOUNT_SOURCES:
+            # Upload directories belong to the whole profile, not an individual session.
+            if not include_caches and getter == "get_cache_directory_mounts":
+                continue
             for entry in getattr(cf, getter)():
                 src = Path(entry["host_path"])
                 if expects_file:
@@ -592,6 +609,8 @@ def _readonly_skill_mount_args() -> list[str]:
                     logger.warning("Docker: skipping %s mount — %s: %s", noun.split()[0], problem, src)
                     continue
                 args.extend(["-v", f"{entry['host_path']}:{entry['container_path']}:ro"])
+                if getter == "get_cache_directory_mounts" and cache_mounts is not None:
+                    cache_mounts[entry["host_path"]] = entry["container_path"]
                 logger.info("Docker: mounting %s %s -> %s", noun, entry["host_path"], entry["container_path"])
     except Exception as e:
         logger.debug("Docker: could not load credential file mounts: %s", e)
@@ -622,14 +641,21 @@ _HOST_CWD_FALLBACK_MOUNTS = ("/host-cwd", "/host-cwd-2", "/host-cwd-3")
 _REUSE_CANDIDATE_LIMIT = 5
 
 
-def _split_volume_spec(spec: str) -> tuple[str, str] | None:
-    """``host:container[:mode]`` → ``(host, container)``. Drive-letter hosts keep their colon."""
+def _volume_spec_parts(spec: str) -> tuple[str, str, str] | None:
+    """``host:container[:mode]`` → ``(host, container, mode)`` (mode ``""`` when absent).
+    Drive-letter hosts keep their colon."""
     if not isinstance(spec, str):
         return None
     match = _VOLUME_SPEC_RE.match(spec.strip())
     if not match:
         return None
-    return match.group("host"), match.group("container")
+    return match.group("host"), match.group("container"), match.group("mode") or ""
+
+
+def _split_volume_spec(spec: str) -> tuple[str, str] | None:
+    """``host:container[:mode]`` → ``(host, container)``. Drive-letter hosts keep their colon."""
+    parts = _volume_spec_parts(spec)
+    return parts[:2] if parts else None
 
 
 def _container_mount_taken(volume_args: list[str], mount: str) -> bool:
@@ -741,7 +767,8 @@ class DockerEnvironment(BaseEnvironment):
                 mount, cwd)
             cwd = mount
             self.cwd = mount
-        volume_args.extend(_readonly_skill_mount_args())
+        self.cache_mounts: dict[str, str] = {}
+        volume_args.extend(_readonly_skill_mount_args(include_caches=persistent_filesystem, cache_mounts=self.cache_mounts))
         egress_label, egress_volume_args, egress_host_args, env_args, validated_extra = (
             self._egress_and_env_args(extra_args))
         volume_args.extend(egress_volume_args)
@@ -805,9 +832,11 @@ class DockerEnvironment(BaseEnvironment):
             task_label, profile_name, egress_label, network)
         if not reused:
             self._container_id = self._docker_run(cwd)
-        else:  # it never stopped, so no teardown stripped what it left
-            strip_sandbox_privileges(self._docker_exe, self._container_id)
-        reclaim_sandbox_files(self._docker_exe, self._container_id, self._sandbox_mounts)
+        container_id = self._container_id
+        assert container_id is not None
+        if reused:  # it never stopped, so no teardown stripped what it left
+            strip_sandbox_privileges(self._docker_exe, container_id)
+        reclaim_sandbox_files(self._docker_exe, container_id, self._sandbox_mounts)
 
         # Init-time env forwarding args seed the snapshot.
         self._init_env_args = self._build_init_env_args()

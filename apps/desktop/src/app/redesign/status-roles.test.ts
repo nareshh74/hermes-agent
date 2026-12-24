@@ -223,7 +223,7 @@ describe('raw status palette utilities', () => {
       const count = readFileSync(path, 'utf8').match(RAW_STATUS_PALETTE)?.length ?? 0
 
       if (count) {
-        found[relative(SRC, path)] = count
+        found[relative(SRC, path).replaceAll('\\', '/')] = count
       }
     }
 

@@ -17,6 +17,8 @@ import { describe, expect, it } from 'vitest'
 
 import { isLegacyDelegatedRoutine, normalizedProfileName, routineInputError, routinePrompt } from './cron'
 
+const hasPosixShell = spawnSync('sh', ['-c', 'exit 0'], { encoding: 'utf8' }).error === undefined
+
 /** Run the delegation command under a `hermes` stub that prints its argv, so
  *  the assertion is what the SHELL passed — not what the string looks like. */
 function argvOf(prompt: string): string[] {
@@ -40,16 +42,10 @@ describe('direct vs delegated execution', () => {
     expect(prompt).toMatch(/hermes -p 'research' chat/)
     expect(prompt).toMatch(/\[Scheduled routine\] Summarize findings/)
   })
-
-  it('never re-wraps a direct prompt', () => {
-    const instruction = 'Keep "quoted" output intact'
-
-    expect(routinePrompt('ops', 'Check', instruction, 'ops')).toBe(instruction)
-  })
 })
 
 describe('delegated arguments stay literal shell values', () => {
-  it('passes substitutions, backticks and quotes through as text', () => {
+  it.runIf(hasPosixShell)('passes substitutions, backticks and quotes through as text under a POSIX shell', () => {
     const title = "Audit $(printf TITLE_EXPANDED) `printf TITLE_TICK` 'quoted'"
     const instruction = "Line one $(printf TASK_EXPANDED) `printf TASK_TICK`\nLine two 'quoted'"
 

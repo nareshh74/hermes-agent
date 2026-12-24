@@ -67,7 +67,6 @@ class TestCliResumeCommand:
         assert "Research" in output
 
 
-
     def test_handle_resume_by_index_switches_to_numbered_session(self):
         cli_obj = _make_cli()
         cli_obj._list_resume_candidates = MagicMock(return_value=[
