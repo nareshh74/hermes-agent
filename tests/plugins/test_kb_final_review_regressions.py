@@ -79,7 +79,7 @@ def make_nine_profile_fixture(tmp_path):
 
 
 def test_nine_profiles_include_shared_and_only_the_bound_private_canary(tmp_path, monkeypatch):
-    system, vault, homes = make_nine_profile_fixture(tmp_path)
+    _system, vault, homes = make_nine_profile_fixture(tmp_path)
     api = plugin()
     monkeypatch.setattr(api.kb_multiscope, 'search', rows)
     shared_done = False
@@ -97,7 +97,7 @@ def test_nine_profiles_include_shared_and_only_the_bound_private_canary(tmp_path
 
 
 def test_context_local_home_selects_matching_config_and_mismatch_fails_closed(tmp_path, monkeypatch):
-    system, vault, homes = make_nine_profile_fixture(tmp_path)
+    _system, vault, homes = make_nine_profile_fixture(tmp_path)
     api = plugin()
     monkeypatch.setattr(api.kb_multiscope, 'search', rows)
     alpha = homes['alpha']
@@ -147,7 +147,7 @@ def test_only_writer_persists_canonical_shared_index_settings(tmp_path, monkeypa
 
 
 def test_synchronized_shared_refresh_and_read_asserts_content_not_result_types(tmp_path, monkeypatch):
-    system, vault, homes = make_nine_profile_fixture(tmp_path)
+    _system, vault, homes = make_nine_profile_fixture(tmp_path)
     api = plugin()
     home = homes['alpha']
     values = settings(vault, 'alpha')
@@ -180,7 +180,7 @@ def test_synchronized_shared_refresh_and_read_asserts_content_not_result_types(t
 
 @pytest.mark.platforms('windows')
 def test_two_scope_thread_timeouts_kill_both_descendant_trees(tmp_path):
-    system, vault, homes = make_nine_profile_fixture(tmp_path)
+    _system, vault, homes = make_nine_profile_fixture(tmp_path)
     api = plugin()
     pid_dir = tmp_path / 'pids'
     pid_dir.mkdir()
@@ -210,7 +210,7 @@ def test_two_scope_thread_timeouts_kill_both_descendant_trees(tmp_path):
 
 
 def test_tampered_shared_data_command_is_never_executed(tmp_path):
-    system, vault, homes = make_nine_profile_fixture(tmp_path)
+    _system, vault, homes = make_nine_profile_fixture(tmp_path)
     api = plugin()
     safe = [sys.executable, '-c', 'print("[]")']
     values = settings(vault, 'alpha', qmd_command=safe,
@@ -230,7 +230,7 @@ def test_tampered_shared_data_command_is_never_executed(tmp_path):
 
 
 def test_explicit_shared_command_mismatch_fails_only_shared_scope(tmp_path, monkeypatch):
-    system, vault, homes = make_nine_profile_fixture(tmp_path)
+    _system, vault, homes = make_nine_profile_fixture(tmp_path)
     api = plugin()
     command_a = [sys.executable, '-c', 'print("[]")']
     command_b = [sys.executable, '-c', 'print("different")']
@@ -317,7 +317,7 @@ def test_reader_during_settings_refresh_gets_private_or_consistent_shared_snapsh
 
 
 def test_status_reports_failed_shared_construction_and_healthy_private(tmp_path):
-    system, vault, homes = make_nine_profile_fixture(tmp_path)
+    _system, vault, homes = make_nine_profile_fixture(tmp_path)
     api = plugin()
     values = settings(vault, 'alpha')
     configs = api.kb_multiscope.build_scopes(homes['alpha'], values)

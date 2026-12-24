@@ -635,6 +635,18 @@ def test_hook_from_linked_worktree_runs_subdirectory_checks_against_the_worktree
     assert pre_push.main(["--repo", str(wt), "--from-stdin"]) == 0
 
 
+def test_timed_out_job_reports_failure_and_partial_output(tmp_path, monkeypatch, capsys):
+    def timed_out(argv, *, timeout, **_options):
+        raise subprocess.TimeoutExpired(argv, timeout, output=b"started\n", stderr=b"still running\n")
+
+    monkeypatch.setattr(pre_push.subprocess, "run", timed_out)
+    job = pre_push.CheckJob("health probe", ("validator",), tmp_path, timeout_s=17)
+    assert pre_push._execute_jobs([job]) == 1
+    out = capsys.readouterr().out
+    assert "started\nstill running\ntimed out after 17s" in out
+    assert "FAILED: health probe" in out
+
+
 def test_oxlint_job_passes_when_every_changed_file_is_ignored_by_the_workspace_config():
     """Regenerated contracts are oxlint-ignored; a push that only changes them must not fail on an empty selection."""
     oxlint = REPO / "node_modules/oxlint/bin/oxlint"

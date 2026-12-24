@@ -32,6 +32,9 @@ from persistence.conversation.sessions import (
     RecentBrowseQuery,
     RecentBrowseTimeout,
     RecentSessionEntry,
+    RestartFamilyActivity,
+    ResumeCandidate,
+    RolloutActivity,
     RosterSession,
     RosterSessions,
     RosterWorker,
@@ -380,6 +383,65 @@ class SessionListingMixin:
             for sid in dict.fromkeys(str(s) for s in session_ids if s)
             if sid in table
         }
+
+    def _message_timestamps(self, session_ids: Sequence[str]) -> list[float]:
+        from .transcript_store import _epoch
+
+        transcripts = self._transcripts(self._backend.scope)
+        return [_epoch(item.message) for sid in session_ids if sid in transcripts for item in transcripts[sid].rows]
+
+    def newest_message_at(self, excluded_sources: Sequence[str]) -> Optional[float]:
+        table = self._table(self._backend.scope)
+        ids = [sid for sid, row in table.items() if row["source"] not in excluded_sources]
+        return max(self._message_timestamps(ids), default=None)
+
+    def rollout_activity(
+        self, session_ids: Sequence[SessionId], excluded_sources: Sequence[str],
+    ) -> tuple[RolloutActivity, ...]:
+        table = self._table(self._backend.scope)
+        return tuple(
+            RolloutActivity(SessionId(sid), row["last_activity_description"], row["last_activity_at"])
+            for sid, row in table.items()
+            if sid in session_ids and row["source"] not in excluded_sources
+        )
+
+    def resume_candidates(self, excluded_sources: Sequence[str], limit: int) -> tuple[ResumeCandidate, ...]:
+        scope = self._backend.scope
+        candidates = []
+        transcripts = self._transcripts(scope)
+        for sid, row in self._table(scope).items():
+            if row["archived"] or row["parent_session_id"] is not None or (row["source"] or "") in excluded_sources:
+                continue
+            if row["title"] is None and not self._counter(scope, sid):
+                continue
+            messages = transcripts[sid].rows if sid in transcripts else ()
+            first = next((item.message.content for item in messages if item.message.role == "user"), None)
+            last_active = row["last_activity_at"]
+            if last_active is None:
+                last_active = (row["ended_at"] or row["started_at"]).timestamp()
+            candidates.append(ResumeCandidate(
+                SessionId(sid), row["title"], row["source"], row["cwd"], row["git_branch"],
+                row["git_repo_root"], last_active, first,
+            ))
+        candidates.sort(key=lambda item: item.last_active, reverse=True)
+        return tuple(candidates[:max(limit, 0)])
+
+    def restart_family_activity(self, session_id: SessionId) -> RestartFamilyActivity:
+        table = self._table(self._backend.scope)
+        family = [session_id]
+        for sid in family:
+            family.extend(SessionId(child) for child, row in table.items()
+                          if row["parent_session_id"] == sid and child not in family)
+        rows = [row for sid, row in table.items() if sid in family]
+        activity = " | ".join(row["last_activity_description"] for row in rows
+                              if row["ended_at"] is None and row["last_activity_description"])
+        newest_cwd = max((row for row in rows if row["cwd"] is not None),
+                         key=lambda row: row["started_at"], default=None)
+        return RestartFamilyActivity(
+            max(self._message_timestamps(family), default=None),
+            max((row["last_activity_at"] for row in rows if row["last_activity_at"] is not None), default=None),
+            activity or None, newest_cwd["cwd"] if newest_cwd else None, tuple(family),
+        )
 
     def search_by_id(
         self,

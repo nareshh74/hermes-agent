@@ -939,6 +939,34 @@ class OnboardingAdvance:
 # ── protocol ───────────────────────────────────────────────────────────────
 
 
+@dataclass(frozen=True, slots=True)
+class RolloutActivity:
+    session_id: SessionId
+    description: Optional[str]
+    timestamp: Optional[float]
+
+
+@dataclass(frozen=True, slots=True)
+class ResumeCandidate:
+    session_id: SessionId
+    title: Optional[str]
+    source: Optional[str]
+    cwd: Optional[str]
+    git_branch: Optional[str]
+    git_repo_root: Optional[str]
+    last_active: float
+    first_user_content: JsonValue
+
+
+@dataclass(frozen=True, slots=True)
+class RestartFamilyActivity:
+    last_message_at: Optional[float]
+    last_activity_at: Optional[float]
+    activity: Optional[str]
+    cwd: Optional[str]
+    session_ids: tuple[SessionId, ...]
+
+
 @runtime_checkable
 class SessionRepository(Protocol):
     """Session rows of one store."""
@@ -1298,6 +1326,24 @@ class SessionRepository(Protocol):
 
     def last_active(self, session_id: SessionId) -> Optional[float]:
         """The session's recency, read without the usage flush: the freshest of ``last_activity_at`` and its newest stored message timestamp, each counted only inside the trusted epoch window, else ``started_at`` inside it; None for a missing row or when no cell is trusted."""
+        ...
+
+    def newest_message_at(self, excluded_sources: Sequence[str]) -> Optional[float]:
+        """Latest message timestamp across sessions that count for idle rollout."""
+        ...
+
+    def rollout_activity(
+        self, session_ids: Sequence[SessionId], excluded_sources: Sequence[str],
+    ) -> tuple[RolloutActivity, ...]:
+        """Activity markers and timestamps for the selected, eligible leases."""
+        ...
+
+    def resume_candidates(self, excluded_sources: Sequence[str], limit: int) -> tuple[ResumeCandidate, ...]:
+        """Recent unarchived root sessions with a title or messages and the first user preview."""
+        ...
+
+    def restart_family_activity(self, session_id: SessionId) -> RestartFamilyActivity:
+        """Latest timestamps, in-flight labels and cwd across a leased session and its descendants."""
         ...
 
     def search_by_id(

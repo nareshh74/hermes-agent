@@ -19,7 +19,6 @@ import json
 import os
 import shlex
 import shutil
-import sqlite3
 import subprocess
 import sys
 import time
@@ -27,22 +26,10 @@ from pathlib import Path
 
 import psutil
 
-INTERACTIVE_SURFACES = {"cli", "tui"}
+from persistence import SessionId
+from persistence_assembly import open_persistence_reader
 
-# A session and every descendant (compression continuations, /new forks): the lease keeps
-# the id the process opened with, while messages land on the newest child.
-_FAMILY_SQL = """
-WITH RECURSIVE fam(id) AS (
-  SELECT ? UNION SELECT s.id FROM sessions s JOIN fam ON s.parent_session_id = fam.id
-)
-SELECT
-  (SELECT MAX(timestamp) FROM messages WHERE session_id IN fam),
-  (SELECT MAX(last_activity_at) FROM sessions WHERE id IN fam),
-  (SELECT group_concat(last_activity_description, ' | ') FROM sessions
-     WHERE id IN fam AND ended_at IS NULL AND COALESCE(last_activity_description, '') != ''),
-  (SELECT cwd FROM sessions WHERE id IN fam AND cwd IS NOT NULL ORDER BY started_at DESC LIMIT 1),
-  (SELECT group_concat(id, ' ') FROM fam)
-"""
+INTERACTIVE_SURFACES = {"cli", "tui"}
 
 
 def hermes_root(home: str | None = None) -> Path:
@@ -117,34 +104,37 @@ def collect(root: Path, busy_minutes: float, now: float | None = None) -> list[d
         except (OSError, ValueError):
             continue
         db_path = home / "state.db"
-        db = sqlite3.connect(f"{db_path.as_uri()}?mode=ro", uri=True) if db_path.exists() else None
-        for e in entries:
-            if e.get("surface") not in INTERACTIVE_SURFACES or not psutil.pid_exists(int(e.get("pid", 0))):
-                continue
-            pid, sid = int(e["pid"]), str(e["session_id"])
-            try:
-                if abs(psutil.Process(pid).create_time() - float(e.get("process_start_time") or 0)) > 0.01:
-                    continue  # pid recycled
-            except psutil.Error:
-                continue
-            last_msg = last_act = activity = db_cwd = None
-            family = sid
-            if db is not None:
-                last_msg, last_act, activity, db_cwd, family = db.execute(_FAMILY_SQL, (sid,)).fetchone()
-            top = root_process(pid)
-            try:
-                cwd = db_cwd or psutil.Process(pid).cwd()
-            except psutil.Error:
-                cwd = db_cwd or str(Path.home())
-            rows.append({
-                "profile": profile, "session_id": sid, "surface": e["surface"], "pid": pid,
-                "root_pid": top.pid if top else pid, "exe": top.exe() if top else "hermes",
-                "cwd": cwd, "last_message_at": last_msg,
-                "busy": busy_reason(now, last_msg, last_act, activity, busy_minutes),
-                "current": pid in own or current_id in (family or "").split(),
-            })
-        if db is not None:
-            db.close()
+        exists = db_path.exists()
+        with open_persistence_reader(db_path, patience_s=5, record_init_error=False) as reader:
+            for e in entries:
+                if e.get("surface") not in INTERACTIVE_SURFACES or not psutil.pid_exists(int(e.get("pid", 0))):
+                    continue
+                pid, sid = int(e["pid"]), SessionId(str(e["session_id"]))
+                try:
+                    if abs(psutil.Process(pid).create_time() - float(e.get("process_start_time") or 0)) > 0.01:
+                        continue  # pid recycled
+                except psutil.Error:
+                    continue
+                last_msg = last_act = activity = db_cwd = None
+                family = (sid,)
+                if exists:
+                    facts = reader.sessions.restart_family_activity(sid)
+                    last_msg, last_act, activity, db_cwd = (
+                        facts.last_message_at, facts.last_activity_at, facts.activity, facts.cwd,
+                    )
+                    family = facts.session_ids
+                top = root_process(pid)
+                try:
+                    cwd = db_cwd or psutil.Process(pid).cwd()
+                except psutil.Error:
+                    cwd = db_cwd or str(Path.home())
+                rows.append({
+                    "profile": profile, "session_id": sid, "surface": e["surface"], "pid": pid,
+                    "root_pid": top.pid if top else pid, "exe": top.exe() if top else "hermes",
+                    "cwd": cwd, "last_message_at": last_msg,
+                    "busy": busy_reason(now, last_msg, last_act, activity, busy_minutes),
+                    "current": pid in own or current_id in family,
+                })
     # Current session last: restarting it ends the process running this script.
     return sorted(rows, key=lambda r: (r["current"], r["profile"], r["session_id"]))
 

@@ -12,18 +12,21 @@ calls it every few minutes and acts on ``action``.
 from __future__ import annotations
 
 import json
-import sqlite3
+import logging
 import sys
 import time
 from pathlib import Path
 from typing import Optional
 
+from persistence import PersistenceError, SessionId
+from persistence_assembly import open_persistence_reader
+
 DEFAULT_IDLE_MINUTES = 5
 DEFAULT_ETA_SECONDS = 300
 # Sessions that are not a person at a prompt: never block or postpone an update.
 EXCLUDED_SOURCES = ("cron", "oneshot", "kanban", "tool")
-_NOT_EXCLUDED = f"source not in ({', '.join('?' * len(EXCLUDED_SOURCES))})"
 USAGE = "usage: python -m hermes_cli.idle_rollout <notice_at|0> <state.db> [...]"
+logger = logging.getLogger(__name__)
 
 
 def idle_minutes(config: Optional[dict] = None) -> int | float:
@@ -67,16 +70,10 @@ def last_prompt_at(dbs: list) -> Optional[float]:
         if not Path(path).exists():
             continue
         try:
-            con = sqlite3.connect(f"file:{Path(path).as_posix()}?mode=ro", uri=True)
-            try:
-                (ts,) = con.execute(
-                    "select max(m.timestamp) from messages m join sessions s on s.id = m.session_id "
-                    f"where s.{_NOT_EXCLUDED}",
-                    EXCLUDED_SOURCES,
-                ).fetchone()
-            finally:
-                con.close()
-        except sqlite3.Error:
+            with open_persistence_reader(Path(path), patience_s=5, record_init_error=False) as reader:
+                ts = reader.sessions.newest_message_at(EXCLUDED_SOURCES)
+        except PersistenceError as exc:
+            logger.debug("idle rollout: cannot read message activity from %s: %s", path, exc)
             continue
         if ts is not None and (newest is None or ts > newest):
             newest = float(ts)
@@ -100,24 +97,18 @@ def busy_sessions(dbs: list, now: float, idle_min: float) -> list:
             entries = active_sessions._prune_dead(active_sessions._read_entries(active_sessions._state_path(home)))
         except Exception:
             continue
-        ids = [str(e["session_id"]) for e in entries if e.get("session_id")]
+        ids = [SessionId(str(e["session_id"])) for e in entries if e.get("session_id")]
         if not ids or not Path(path).exists():
             continue
         try:
-            con = sqlite3.connect(f"file:{Path(path).as_posix()}?mode=ro", uri=True)
-            try:
-                rows = con.execute(
-                    f"select id, last_activity_description, last_activity_at from sessions "
-                    f"where id in ({', '.join('?' * len(ids))}) and {_NOT_EXCLUDED}",
-                    (*ids, *EXCLUDED_SOURCES),
-                ).fetchall()
-            finally:
-                con.close()
-        except sqlite3.Error:
+            with open_persistence_reader(Path(path), patience_s=5, record_init_error=False) as reader:
+                rows = reader.sessions.rollout_activity(ids, EXCLUDED_SOURCES)
+        except PersistenceError as exc:
+            logger.debug("idle rollout: cannot read leased session activity from %s: %s", path, exc)
             continue
-        for sid, desc, at in rows:
-            if (desc or "").strip() or (at is not None and now - float(at) < window):
-                busy.append(sid)
+        for row in rows:
+            if (row.description or "").strip() or (row.timestamp is not None and now - row.timestamp < window):
+                busy.append(row.session_id)
     return busy
 
 

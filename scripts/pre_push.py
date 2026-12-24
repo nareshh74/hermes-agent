@@ -145,6 +145,7 @@ class CheckJob:
     label: str
     argv: tuple[str, ...]
     cwd: Path
+    timeout_s: int = 300
 
 
 def _is_zero_sha(sha: str | None) -> bool:
@@ -525,7 +526,9 @@ def plan_checks(
         guards_argv = [sys.executable, str(repo / "scripts/check"), "--only", ",".join(guards)]
         if base != _EMPTY_TREE:
             guards_argv.extend(["--base", base])
-        jobs.append(CheckJob(f"fast guards ({','.join(guards)})", tuple(guards_argv), repo))
+        # The health ratchet can measure the entire fork delta and already allows 900s in scripts/check.
+        jobs.append(CheckJob(f"fast guards ({','.join(guards)})", tuple(guards_argv), repo,
+                             timeout_s=900 if "health" in guards else 300))
 
     js_jobs, notes = _plan_js_jobs(
         repo, changed, existing_set, base, has_js_tools=has_js_tools, oxlint_bin=oxlint_bin
@@ -536,18 +539,23 @@ def plan_checks(
 
 def _run_job(job: CheckJob, env: dict[str, str] | None = None) -> tuple[CheckJob, int, str, float]:
     t0 = time.monotonic()
-    proc = subprocess.run(
-        list(job.argv),
-        cwd=job.cwd,
-        env=env,
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-        stdin=subprocess.DEVNULL,
-        timeout=300,
-        check=False,
-    )
+    try:
+        proc = subprocess.run(
+            list(job.argv),
+            cwd=job.cwd,
+            env=env,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            stdin=subprocess.DEVNULL,
+            timeout=job.timeout_s,
+            check=False,
+        )
+    except subprocess.TimeoutExpired as exc:
+        partial = ((exc.stdout or b"") + (exc.stderr or b"")).decode("utf-8", errors="replace").strip()
+        reason = f"timed out after {job.timeout_s}s"
+        return job, 124, f"{partial}\n{reason}".lstrip(), time.monotonic() - t0
     elapsed = time.monotonic() - t0
     return job, proc.returncode, (proc.stdout + proc.stderr).strip(), elapsed
 

@@ -31,7 +31,7 @@ def review_data(tmp_path):
 
 
 def test_refuses_protected_or_unowned_state(review_data):
-    home, vault, note, settings = review_data
+    home, _vault, _note, settings = review_data
     api = core()
     with pytest.raises(ValueError):
         api.Settings(home, {**settings, 'state_dir': str(home / 'memories')})
@@ -44,7 +44,7 @@ def test_refuses_protected_or_unowned_state(review_data):
 
 
 def test_top_level_recursive_exclusions_and_index_manifest(review_data):
-    home, vault, note, settings = review_data
+    home, vault, _note, settings = review_data
     private = vault / 'private'
     private.mkdir()
     (private / 'hidden.md').write_text('SYNTHETIC EXCLUDED')
@@ -56,7 +56,7 @@ def test_top_level_recursive_exclusions_and_index_manifest(review_data):
 
 
 def test_malformed_note_does_not_hide_valid_evidence_and_editor_line_refs(review_data):
-    home, vault, note, settings = review_data
+    home, _vault, note, settings = review_data
     api = core()
     cfg = api.Settings(home, settings)
     bad = note.with_name('invalid.md')
@@ -71,7 +71,7 @@ def test_malformed_note_does_not_hide_valid_evidence_and_editor_line_refs(review
 
 
 def test_native_semantic_is_build_never_cpu_and_requires_enabled_reranker(review_data):
-    home, vault, note, settings = review_data
+    home, _vault, _note, settings = review_data
     api = plugin()
     model = home / 'routing-fixture-only.gguf'
     model.write_bytes(b'GGUF not used for inference')
@@ -82,7 +82,7 @@ def test_native_semantic_is_build_never_cpu_and_requires_enabled_reranker(review
 
 
 def test_rank_position_is_not_semantic_confidence(review_data):
-    home, vault, note, settings = review_data
+    home, _vault, note, settings = review_data
     api = plugin()
     model = home / 'fake-model-for-routing-only.gguf'
     model.write_bytes(b'GGUF fixture')
@@ -119,12 +119,12 @@ def test_real_models_paraphrase_and_unanswerable_abstention():
 @pytest.mark.platforms('windows')
 @pytest.mark.live_system_guard_bypass
 def test_real_junction_is_denied_at_collection_source_and_scan(review_data):
-    home, vault, note, settings = review_data
+    home, vault, _note, settings = review_data
     target = vault / 'approved' / 'private'
     alias = vault / 'approved' / 'alias'
     command = Path(os.environ['SYSTEMROOT']) / 'System32' / 'cmd.exe'
     result = subprocess.run([str(command), '/c', 'mklink', '/J', str(alias), str(target)],
-                            capture_output=True, text=True, encoding='utf-8', errors='replace')
+                            capture_output=True, text=True, encoding='utf-8', errors='replace', check=False)
     assert result.returncode == 0, result.stderr
     try:
         api = plugin()
@@ -140,7 +140,7 @@ def test_real_junction_is_denied_at_collection_source_and_scan(review_data):
 @pytest.mark.platforms('windows')
 @pytest.mark.parametrize('ending', ['success', 'failure', 'timeout', 'output'])
 def test_windows_descendant_grandchild_cleanup_on_every_exit(review_data, ending):
-    home, vault, note, settings = review_data
+    home, _vault, _note, settings = review_data
     api = plugin()
     cfg = api.Settings(home, {**settings, 'timeout_seconds': 3})
     pids = home / 'pids.json'

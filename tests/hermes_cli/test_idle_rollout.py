@@ -31,8 +31,8 @@ def test_config_and_eta():
 @pytest.fixture
 def profile(tmp_path, monkeypatch):
     """A profile home with one idle-by-messages session holding a live lease."""
-    monkeypatch.setattr("hermes_cli.config.load_config_readonly", lambda: {})
-    monkeypatch.setattr(idle_rollout, "broadcast_targets", lambda: [])
+    monkeypatch.setattr("hermes_cli.config.load_config_readonly", dict)
+    monkeypatch.setattr(idle_rollout, "broadcast_targets", list)
     monkeypatch.setattr(active_sessions, "_prune_dead", lambda entries, **_: entries)
     db = tmp_path / "state.db"
     con = sqlite3.connect(db)
@@ -76,6 +76,18 @@ def test_excluded_source_does_not_block(profile, capsys):
     out = run(["0", str(profile)], capsys)
     assert out["action"] == "notice"
     assert out["busy_sessions"] == []
+
+
+def test_rollout_reads_profile_path_with_uri_delimiters(profile, capsys):
+    home = profile.parent / "team#ops"
+    home.mkdir()
+    db = profile.rename(home / "state.db")
+    (profile.parent / "runtime").rename(home / "runtime")
+
+    out = run(["0", str(db)], capsys)
+    assert out["action"] == "wait"
+    assert out["busy_sessions"] == ["s1"]
+    assert out["last_prompt_at"] is not None
 
 
 def test_bad_argv_prints_usage(capsys):

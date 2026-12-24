@@ -63,7 +63,7 @@ def fixture_vault(tmp_path):
 
 
 def test_live_quote_reference_and_untrusted_boundary(fixture_vault):
-    home, vault, note, settings = fixture_vault
+    home, _vault, note, settings = fixture_vault
     api = core()
     cfg = api.Settings(home, settings)
     manifest = {'facts/fact α.md': hashlib.sha256(note.read_bytes()).hexdigest()}
@@ -77,7 +77,7 @@ def test_live_quote_reference_and_untrusted_boundary(fixture_vault):
 
 
 def test_rejects_other_collection_traversal_exclusions_and_stale_quote(fixture_vault):
-    home, vault, note, settings = fixture_vault
+    home, _vault, note, settings = fixture_vault
     api = core()
     cfg = api.Settings(home, settings)
     manifest = {'facts/fact α.md': hashlib.sha256(note.read_bytes()).hexdigest()}
@@ -92,7 +92,7 @@ def test_rejects_other_collection_traversal_exclusions_and_stale_quote(fixture_v
 
 
 def test_settings_rejects_cross_profile_state_and_vault_overlap(fixture_vault):
-    home, vault, note, settings = fixture_vault
+    home, vault, _note, settings = fixture_vault
     api = core()
     with pytest.raises(ValueError):
         api.Settings(home, {**settings, 'state_dir': str(home.parent / 'other-profile')})
@@ -105,7 +105,7 @@ def backend():
 
 
 def test_exact_id_routes_lexical_and_semantic_requires_local_models(fixture_vault):
-    home, vault, note, settings = fixture_vault
+    home, _vault, _note, settings = fixture_vault
     cfg = core().Settings(home, {**settings, 'mode': 'hybrid'})
     api = backend()
     args = api.search_args(cfg, 'What relay does HX-731 use?')
@@ -125,7 +125,7 @@ def test_exact_id_routes_lexical_and_semantic_requires_local_models(fixture_vaul
 
 
 def test_process_timeout_and_output_cap_kill_child(fixture_vault):
-    home, vault, note, settings = fixture_vault
+    home, _vault, _note, settings = fixture_vault
     cfg = core().Settings(home, {**settings, 'timeout_seconds': 0.2})
     api = backend()
     cfg.command = [sys.executable, '-c', 'import time; time.sleep(30)']
@@ -138,7 +138,7 @@ def test_process_timeout_and_output_cap_kill_child(fixture_vault):
 
 
 def test_lookup_preserves_argv_unicode_and_explicit_paths(fixture_vault):
-    home, vault, note, settings = fixture_vault
+    home, _vault, _note, settings = fixture_vault
     cfg = core().Settings(home, settings)
     api = backend()
     cfg.command = [sys.executable, '-c', 'import os,sys,json; print(json.dumps({"argv":sys.argv[1:],"db":os.environ["INDEX_PATH"],"config":os.environ["QMD_CONFIG_DIR"]}))']
@@ -161,7 +161,7 @@ def plugin():
 
 
 def test_hook_is_additive_profile_scoped_and_exposes_failure(fixture_vault, monkeypatch):
-    home, vault, note, settings = fixture_vault
+    home, _vault, note, settings = fixture_vault
     api = plugin()
     cfg = api.Settings(home, settings)
     api.ensure_state(cfg)
@@ -195,7 +195,7 @@ def test_hook_is_additive_profile_scoped_and_exposes_failure(fixture_vault, monk
 
 
 def test_separate_refresh_never_ingests_excluded_files_and_skips_unchanged(fixture_vault, monkeypatch):
-    home, vault, note, settings = fixture_vault
+    home, _vault, note, settings = fixture_vault
     api = plugin()
     cfg = api.Settings(home, settings)
     calls = []
@@ -212,7 +212,7 @@ def test_separate_refresh_never_ingests_excluded_files_and_skips_unchanged(fixtu
 
 
 def test_stale_manifest_abstains_and_disabled_profile_never_runs(fixture_vault, monkeypatch):
-    home, vault, note, settings = fixture_vault
+    home, _vault, _note, settings = fixture_vault
     api = plugin()
     assert api.recall(home, {'enabled': False}, 'HX-731') is None
     cfg = api.Settings(home, settings)
@@ -225,7 +225,7 @@ def test_stale_manifest_abstains_and_disabled_profile_never_runs(fixture_vault, 
 @pytest.mark.platforms('windows')
 @pytest.mark.live_system_guard_bypass
 def test_real_qmd_lexical_id_excluded_folder_and_unicode(fixture_vault):
-    home, vault, note, settings = fixture_vault
+    home, vault, _note, settings = fixture_vault
     api = plugin()
     fixture = require_qmd_fixture()
     settings.update(qmd_command=[fixture.bun, str(fixture.qmd)], timeout_seconds=5)
@@ -241,7 +241,7 @@ def test_real_qmd_lexical_id_excluded_folder_and_unicode(fixture_vault):
 
 
 def test_interrupted_refresh_lock_does_not_prevent_restart(fixture_vault, monkeypatch):
-    home, vault, note, settings = fixture_vault
+    home, _vault, _note, settings = fixture_vault
     api = plugin()
     cfg = api.Settings(home, settings)
     api.ensure_state(cfg)
@@ -251,7 +251,7 @@ def test_interrupted_refresh_lock_does_not_prevent_restart(fixture_vault, monkey
 
 
 def test_identifier_mismatch_and_injection_text_remain_data(fixture_vault):
-    home, vault, note, settings = fixture_vault
+    home, _vault, note, settings = fixture_vault
     api = core()
     cfg = api.Settings(home, settings)
     note.write_text('# Injection\nHX 731 is not the exact ID.\n', encoding='utf-8')
@@ -267,7 +267,7 @@ def test_identifier_mismatch_and_injection_text_remain_data(fixture_vault):
 
 
 def test_weak_lexical_evidence_abstains_and_reads_one_canonical_snapshot(fixture_vault, monkeypatch):
-    home, vault, note, settings = fixture_vault
+    home, _vault, note, settings = fixture_vault
     api = core()
     cfg = api.Settings(home, settings)
     manifest = {'facts/fact α.md': api.digest(note)}
@@ -285,7 +285,7 @@ def test_weak_lexical_evidence_abstains_and_reads_one_canonical_snapshot(fixture
 
 
 def test_semantic_refresh_embeds_only_new_content_routing_fixture(fixture_vault, monkeypatch):
-    home, vault, note, settings = fixture_vault
+    home, _vault, note, settings = fixture_vault
     api = plugin()
     model = home / 'fake-routing-only.gguf'
     model.write_bytes(b'not a real inference model')
@@ -307,7 +307,7 @@ def test_semantic_refresh_embeds_only_new_content_routing_fixture(fixture_vault,
 
 
 def test_exclusion_patterns_are_simple_bounded_and_case_insensitive(fixture_vault):
-    home, vault, note, settings = fixture_vault
+    home, _vault, _note, settings = fixture_vault
     api = core()
     with pytest.raises(ValueError):
         api.Settings(home, {**settings, 'exclusions': ['{' * 200]})

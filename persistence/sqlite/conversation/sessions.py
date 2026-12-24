@@ -18,7 +18,8 @@ from persistence.conversation.sessions import (
     END_REASON_SESSION_RESET, ArchiveChange, BotChatHead, CanonicalTitleLocked, CronRunEntry, CronRunIdentity, DeclaredScopeIdentity, DeleteManyOutcome,
     ONBOARDING_RUN_KEY, LiveListingFacts, LiveListingRow, NewSession, OnboardingAdvance, PendingAdmissionRef, PickerFacts,
     PickerRoot, PickerSegment, RecentBrowseQuery, RecentBrowseTimeout,
-    RecentSessionEntry, ReplaceSessionConfig, RosterSession, RosterSessions, RosterWorker, RuntimeLock,
+    RecentSessionEntry, ReplaceSessionConfig, RestartFamilyActivity, ResumeCandidate, RolloutActivity,
+    RosterSession, RosterSessions, RosterWorker, RuntimeLock,
     SessionCountQuery, SessionCwdUsage, SessionEdge, SessionExists, SessionFacetEntry, SessionLifecycleStatus,
     SessionLineageKind, SessionListEntry, SessionListRow, SessionOrder, SessionQuery, SessionRecencyEntry,
     SessionRecord, SessionTitleRef, SessionWindow, SkillScaffoldedSession, TitleConflict, TitleSource, is_corrupt_model_config,
@@ -31,7 +32,7 @@ from .._holder import StoreHolder
 from .._schema import TITLE_SOURCE_USER
 from .._schema_ddl import _RESET_CHILD_SQL, _sql_json_extract
 from .._state.common import _shape_preview
-from ._store import stored_reads
+from ._store import operator_reads, stored_reads
 from ._store.compression import _compression_tip_on, reopen_if_explicitly_closed
 from ._store.core import is_kanban_owned_session, retag_kanban_worker_sessions
 from ._store.gateway import list_gateway_sessions
@@ -978,6 +979,24 @@ class SQLiteSessionRepository:
         with refusals(holder, session_id):
             row = get_session_rich_row(holder, session_id, compact_rows=compact_rows)
         return _list_entry(holder, row, compact=compact_rows) if row else None
+
+    def newest_message_at(self, excluded_sources: Sequence[str]) -> Optional[float]:
+        with refusals():
+            return operator_reads.newest_message_at(self._store.holder(), excluded_sources)
+
+    def rollout_activity(
+        self, session_ids: Sequence[SessionId], excluded_sources: Sequence[str],
+    ) -> tuple[RolloutActivity, ...]:
+        with refusals():
+            return operator_reads.rollout_activity(self._store.holder(), session_ids, excluded_sources)
+
+    def resume_candidates(self, excluded_sources: Sequence[str], limit: int) -> tuple[ResumeCandidate, ...]:
+        with refusals():
+            return operator_reads.resume_candidates(self._store.holder(), excluded_sources, limit)
+
+    def restart_family_activity(self, session_id: SessionId) -> RestartFamilyActivity:
+        with refusals():
+            return operator_reads.restart_family_activity(self._store.holder(), session_id)
 
     def search_by_id(
         self,
