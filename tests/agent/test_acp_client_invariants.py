@@ -335,7 +335,7 @@ def test_cli_that_stops_reading_is_reported_with_its_exit_text(tmp_path):
             pass
 
 _DEAF_ACP_CLI = """import os, sys, time
-sys.stdin.close()  # stops reading but keeps running
+os.close(0)  # stops reading but keeps running
 open(sys.argv[1], "w").close()
 time.sleep(120)
 """
