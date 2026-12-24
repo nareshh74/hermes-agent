@@ -23,6 +23,9 @@ from scripts.ci.check_dockerfile_downloads import matches_dockerfile
 
 JS_EXTS = frozenset({".js", ".jsx", ".cjs", ".mjs", ".ts", ".tsx", ".cts", ".mts"})
 PATH_ARG_LIMIT = 500
+GUARD_TIMEOUT_S = 900
+# A cold fork sync can measure thousands of files on both sides of the diff.
+HEALTH_TIMEOUT_S = 2400
 # Mirrors ALL_ROOTS in scripts/check-windows-footguns.py so scoped footguns match `--all` scope.
 FOOTGUN_ROOTS = (
     "hermes_cli",

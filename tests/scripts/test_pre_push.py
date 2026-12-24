@@ -647,6 +647,23 @@ def test_timed_out_job_reports_failure_and_partial_output(tmp_path, monkeypatch,
     assert "FAILED: health probe" in out
 
 
+def test_cold_health_scan_can_finish_inside_pre_push(tmp_path, monkeypatch):
+    (tmp_path / "scripts").mkdir()
+    (tmp_path / "scripts/check").touch()
+    jobs, _ = pre_push.plan_checks(
+        tmp_path, ["agent/example.py"], "base", "head", ruff_cmd=["ruff"], has_js_tools=False
+    )
+    job = next(job for job in jobs if job.label.startswith("fast guards") and "health" in job.label)
+
+    def run_scan(argv, *, timeout, **_options):
+        if timeout < 1611:
+            raise subprocess.TimeoutExpired(argv, timeout)
+        return subprocess.CompletedProcess(argv, 0, "code health: 0 blocking\n", "")
+
+    monkeypatch.setattr(pre_push.subprocess, "run", run_scan)
+    assert pre_push._run_job(job)[1:3] == (0, "code health: 0 blocking")
+
+
 def test_oxlint_job_passes_when_every_changed_file_is_ignored_by_the_workspace_config():
     """Regenerated contracts are oxlint-ignored; a push that only changes them must not fail on an empty selection."""
     oxlint = REPO / "node_modules/oxlint/bin/oxlint"

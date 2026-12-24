@@ -37,6 +37,8 @@ from scripts.code_health import gitio
 from scripts.code_health.guard_runner import SCOPED_PY_GUARD_SCRIPTS
 from scripts.code_health.ruff_runner import resolve_ruff
 from scripts.code_health.scope import (
+    GUARD_TIMEOUT_S,
+    HEALTH_TIMEOUT_S,
     JS_EXTS as _JS_EXTS,
     PATH_ARG_LIMIT as _PATH_ARG_LIMIT,
     RUFF_SUFFIXES,
@@ -526,9 +528,9 @@ def plan_checks(
         guards_argv = [sys.executable, str(repo / "scripts/check"), "--only", ",".join(guards)]
         if base != _EMPTY_TREE:
             guards_argv.extend(["--base", base])
-        # The health ratchet can measure the entire fork delta and already allows 900s in scripts/check.
+        # Let scripts/check reach its own health deadline after setup.
         jobs.append(CheckJob(f"fast guards ({','.join(guards)})", tuple(guards_argv), repo,
-                             timeout_s=900 if "health" in guards else 300))
+                             timeout_s=HEALTH_TIMEOUT_S + 300 if "health" in guards else 300))
 
     js_jobs, notes = _plan_js_jobs(
         repo, changed, existing_set, base, has_js_tools=has_js_tools, oxlint_bin=oxlint_bin
@@ -766,7 +768,8 @@ def _judge_commit_snapshot(
                 cwd=tree_dir,
                 env=run_env,
                 stdin=subprocess.DEVNULL,
-                timeout=900,
+                # The full checker runs ty before the health lane.
+                timeout=GUARD_TIMEOUT_S + HEALTH_TIMEOUT_S + 300,
                 check=False,
             )
             check_rc = proc.returncode

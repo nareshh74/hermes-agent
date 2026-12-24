@@ -42,6 +42,19 @@ def _load_checker() -> ModuleType:
     return mod
 
 
+def test_cold_health_scan_can_finish(monkeypatch):
+    checker = _load_checker()
+    job = checker._jobs(["health"], "base", None)["health"]
+
+    def run_scan(argv, *, timeout, **_options):
+        if timeout < 1611:
+            raise subprocess.TimeoutExpired(argv, timeout)
+        return subprocess.CompletedProcess(argv, 0, "code health: 0 blocking\n", "")
+
+    monkeypatch.setattr(checker.subprocess, "run", run_scan)
+    assert checker._run(job) == (0, "code health: 0 blocking")
+
+
 def _load_guard_scripts() -> tuple[str, ...]:
     mod = _load_checker()
     scripts = {argv[0] for argv in (*mod._GUARDS.values(), *mod._DIFF_GUARDS.values())}
