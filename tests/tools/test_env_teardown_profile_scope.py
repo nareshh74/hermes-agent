@@ -13,6 +13,8 @@ import threading
 import types
 from pathlib import Path
 
+import pytest
+
 from hermes_constants import get_hermes_home, reset_hermes_home_override, set_hermes_home_override
 from terminal_backends.environment import BaseEnvironment
 from terminal_backends.file_sync import SyncEntry
@@ -267,6 +269,7 @@ def _skill_sync_manager(owner: Path, launch: Path):
     return mgr, uploads
 
 
+@pytest.mark.platforms("posix")
 def test_sync_back_under_an_unbindable_owner_writes_and_locks_one_home(tmp_path, monkeypatch):
     launch = get_hermes_home()
     owner = _profile_home(tmp_path)

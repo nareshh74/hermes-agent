@@ -6,27 +6,18 @@ rows against the current context: same cwd > same git repo root > same branch > 
 
 from __future__ import annotations
 
-import json
 import logging
 import os
-import sqlite3
 import subprocess
 from pathlib import Path
 from typing import Any
 
+from persistence import PersistenceError
+from persistence_assembly import open_persistence_reader
+
 _INTERNAL_SOURCES = ("kanban", "tool", "oneshot")
 _PER_DB_LIMIT = 200
-_CONTENT_JSON_PREFIX = "\x00json:"
 logger = logging.getLogger(__name__)
-
-
-def _decode_content(content: Any) -> Any:
-    if isinstance(content, str) and content.startswith(_CONTENT_JSON_PREFIX):
-        try:
-            return json.loads(content[len(_CONTENT_JSON_PREFIX):])
-        except ValueError:
-            return content
-    return content
 
 
 def _norm(path: str | None) -> str:
@@ -73,37 +64,16 @@ def profile_dbs(root: Path) -> list[tuple[str, Path]]:
 
 
 def _read_db(profile: str, db: Path) -> list[dict[str, Any]]:
-    # mode=ro: never write in another profile's DB. A read-only open fails when the -shm/-wal
-    # side files can't be created (read-only dir); immutable=1 skips them as a last resort.
-    try:
-        return _query_db(profile, f"{db.resolve().as_uri()}?mode=ro")
-    except sqlite3.Error:
-        return _query_db(profile, f"{db.resolve().as_uri()}?mode=ro&immutable=1")
-
-
-def _query_db(profile: str, uri: str) -> list[dict[str, Any]]:
     from hermes_cli.cli_agent_setup_mixin import _user_display_text
 
-    conn = sqlite3.connect(uri, uri=True, timeout=2)
-    conn.row_factory = sqlite3.Row
-    try:
-        marks = ",".join("?" * len(_INTERNAL_SOURCES))
-        rows = conn.execute(
-            "SELECT s.id, s.title, s.source, s.cwd, s.git_branch, s.git_repo_root, "
-            "COALESCE(s.last_activity_at, s.ended_at, s.started_at) AS last_active, "
-            "(SELECT m.content FROM messages m WHERE m.session_id = s.id "
-            " AND m.role = 'user' ORDER BY m.id LIMIT 1) AS preview "
-            f"FROM sessions s WHERE COALESCE(s.source, '') NOT IN ({marks}) "
-            "AND COALESCE(s.archived, 0) = 0 AND s.parent_session_id IS NULL "
-            "AND (s.message_count > 0 OR s.title IS NOT NULL) "
-            "ORDER BY last_active DESC LIMIT ?",
-            (*_INTERNAL_SOURCES, _PER_DB_LIMIT),
-        ).fetchall()
-    finally:
-        conn.close()
-    return [{**dict(r), "profile": profile,
-             "preview": _user_display_text(_decode_content(r["preview"]))[:60] or None}
-            for r in rows]
+    with open_persistence_reader(db, patience_s=2, record_init_error=False) as reader:
+        rows = reader.sessions.resume_candidates(_INTERNAL_SOURCES, _PER_DB_LIMIT)
+    return [
+        {"id": r.session_id, "title": r.title, "source": r.source, "cwd": r.cwd,
+         "git_branch": r.git_branch, "git_repo_root": r.git_repo_root, "last_active": r.last_active,
+         "profile": profile, "preview": _user_display_text(r.first_user_content)[:60] or None}
+        for r in rows
+    ]
 
 
 def machine_sessions(root: Path, ctx: dict[str, str], *, exclude_id: str | None = None,
@@ -113,7 +83,7 @@ def machine_sessions(root: Path, ctx: dict[str, str], *, exclude_id: str | None 
     for profile, db in profile_dbs(root):
         try:
             rows += _read_db(profile, db)
-        except sqlite3.Error as exc:
+        except PersistenceError as exc:
             logger.debug("resume picker: skipping %s (%s): %s", profile, db, exc)
             continue  # locked/old-schema DB: skip that profile rather than fail the picker
     rows = [r for r in rows if r["id"] != exclude_id]

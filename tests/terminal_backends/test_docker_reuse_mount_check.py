@@ -61,6 +61,11 @@ class FakeDocker:
         return [c[-1] for c in self.ran("inspect") if "{{json .Mounts}}" in c]
 
 
+def _docker_desktop_host_path(path: Path) -> str:
+    posix = path.as_posix()
+    return f"/{path.drive[0].lower()}{posix[len(path.drive):]}" if path.drive else posix
+
+
 @pytest.fixture
 def docker(monkeypatch):
     docker_env._cgroup_limits_ok = True
@@ -271,13 +276,15 @@ def test_only_a_separate_v_pair_in_extra_args_counts_as_the_own_request(docker, 
 def test_docker_desktop_bind_sources_are_judged_as_host_paths(docker, make_env, layout, reported):
     """A mappable Desktop prefix is judged as the host path it stands for; an unmappable WSL source
     cannot be verified. Either way the container is skipped."""
-    docker.containers = [("old", "running", [(reported.format(home=layout["home"]), "/workspace")])]
+    home = _docker_desktop_host_path(Path(layout["home"]))
+    docker.containers = [("old", "running", [(reported.format(home=home), "/workspace")])]
 
     assert make_env()._container_id == "fresh-container"
 
 
 def test_a_desktop_spelled_project_bind_is_reused(docker, make_env, layout):
-    docker.containers = [("old", "running", [(f"/host_mnt{layout['project']}", "/workspace")])]
+    project = _docker_desktop_host_path(Path(layout["project"]))
+    docker.containers = [("old", "running", [(f"/host_mnt{project}", "/workspace")])]
 
     assert make_env()._container_id == "old"
 

@@ -4,6 +4,7 @@ Drives the real ``DockerEnvironment`` constructor with ``subprocess.run`` faked 
 the ``-v`` specs of the ``docker run`` argv it produced.
 """
 import logging
+import os
 import subprocess
 
 import pytest
@@ -207,7 +208,7 @@ def linked_profile(tmp_path, monkeypatch):
     ("{srv}/other", True),  # unrelated, next to the link target
 ])
 def test_a_profile_linked_outside_the_root_is_still_a_profile_home(docker_run_argv, linked_profile, spelled, bound):
-    source = spelled.format(**linked_profile)
+    source = os.path.normpath(spelled.format(**linked_profile))
 
     env, argv = docker_run_argv(source)
 
@@ -395,6 +396,7 @@ def test_a_cwd_the_container_reported_under_the_refused_spelling_is_kept(docker_
     ("{srv}/hermes/../hermes2", False),  # .. out of it
     ("{srv}/hermes2", False),  # common-prefix sibling
 ])
+@pytest.mark.platforms("posix")
 def test_containment_is_judged_on_the_resolved_path(docker_run_argv, live_env_registry, service, candidate, dropped):
     env, _ = docker_run_argv(service)
     env.env_type = "docker"
@@ -406,6 +408,29 @@ def test_containment_is_judged_on_the_resolved_path(docker_run_argv, live_env_re
         workdir=None, default_cwd="/workspace", session_key="svc-session", env_type="docker",
         mounted_host=str(service), env=env)
     assert resolved == ("/workspace" if dropped else path)
+
+
+@pytest.mark.require_symlinks
+@pytest.mark.platforms("windows")
+@pytest.mark.parametrize("candidate,dropped", [
+    ("{srv}/alias/sessions", True),
+    ("{srv}/hermes2/../hermes/sessions", True),
+    ("{srv}/hermes/../hermes2", False),
+    ("{srv}/hermes2", False),
+])
+def test_windows_host_path_containment_is_resolved(docker_run_argv, live_env_registry, service, candidate, dropped):
+    from terminal_backends.docker_mount_guard import is_within_host_dir
+
+    env, _ = docker_run_argv(service)
+    env.env_type = "docker"
+    path = candidate.format(srv=service.parent)
+
+    assert is_within_host_dir(path, str(service)) is dropped
+    terminal_tool.record_session_cwd("svc-session", path)
+    assert terminal_tool._sanitize_cwd_for_live_env(env, path) is None
+    assert terminal_tool._resolve_command_cwd(
+        workdir=None, default_cwd="/workspace", session_key="svc-session", env_type="docker",
+        mounted_host=str(service), env=env) == "/workspace"
 
 
 def test_a_prefix_named_volume_does_not_count_as_the_workspace_mount(docker_run_argv, service, tmp_path):

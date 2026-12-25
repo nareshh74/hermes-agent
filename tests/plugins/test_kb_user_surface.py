@@ -57,7 +57,7 @@ def setup(home, tmp_path):
 def test_fresh_cli_automatic_recall_restart_prefix_and_memory_unchanged(tmp_path):
     with FakeLLMServer([Text('Transport fixture ACK one'), Text('Transport fixture ACK two')]) as server:
         home = make_home(tmp_path, server.base_url)
-        note, trace, settings = setup(home, tmp_path)
+        _note, trace, _settings = setup(home, tmp_path)
         watched = [home.hermes_home / 'config.yaml', home.hermes_home / 'memories' / 'MEMORY.md', home.hermes_home / 'memories' / 'USER.md']
         before = {str(p): hashlib.sha256(p.read_bytes()).hexdigest() for p in watched}
         first = hermes(home, 'chat', '-q', 'What relay does HX-731 use?', '-Q', '--toolsets', '')
@@ -73,7 +73,7 @@ def test_fresh_cli_automatic_recall_restart_prefix_and_memory_unchanged(tmp_path
         requests = server.main_requests()
         assert len(requests) == 2
         assert system_prompt(requests[0]) == system_prompt(requests[1])
-        assert requests[0]['messages'][-1]['content'] == [m for m in requests[1]['messages'] if m['role'] == 'user'][0]['content']
+        assert requests[0]['messages'][-1]['content'] == next(m['content'] for m in requests[1]['messages'] if m['role'] == 'user')
         assert before == {str(p): hashlib.sha256(p.read_bytes()).hexdigest() for p in watched}
         searches = [json.loads(line) for line in trace.read_text().splitlines() if 'search' in json.loads(line)]
         assert len(searches) == 2
@@ -82,7 +82,7 @@ def test_fresh_cli_automatic_recall_restart_prefix_and_memory_unchanged(tmp_path
 def test_backend_failure_allows_fresh_cli_normal_chat(tmp_path):
     with FakeLLMServer([Text('Transport fixture ACK after backend failure')]) as server:
         home = make_home(tmp_path, server.base_url)
-        note, trace, settings = setup(home, tmp_path)
+        _note, _trace, settings = setup(home, tmp_path)
         settings['qmd_command'] = [sys.executable, '-c', 'raise SystemExit(7)']
         home.update_config(lambda cfg: cfg['plugins']['entries']['naresh-kb']['settings'].update(kb=settings))
         result = hermes(home, 'chat', '-q', 'What relay does HX-731 use?', '-Q', '--toolsets', '')
@@ -96,7 +96,7 @@ def test_backend_failure_allows_fresh_cli_normal_chat(tmp_path):
 def test_once_per_user_turn_even_with_tool_round(tmp_path):
     with FakeLLMServer([ToolCall('read_file', {'path': str(tmp_path / 'Synthetic 中文 Vault' / 'Relay α.md')}), Text('Transport fixture tool ACK')]) as server:
         home = make_home(tmp_path, server.base_url)
-        note, trace, settings = setup(home, tmp_path)
+        _note, trace, _settings = setup(home, tmp_path)
         result = hermes(home, 'chat', '-q', 'What relay does HX-731 use?', '-Q', '--toolsets', 'file')
         assert result.returncode == 0, result.tail()
         requests = server.main_requests()
@@ -112,7 +112,7 @@ def test_separate_cli_watcher_updates_add_edit_rename_delete_within_interval(tmp
     from tests.e2e.core.windows._helpers import hermes_argv, kill_tree, process_tree, wait_until
     with FakeLLMServer([]) as server:
         home = make_home(tmp_path, server.base_url)
-        note, trace, settings = setup(home, tmp_path)
+        note, _trace, settings = setup(home, tmp_path)
         settings['refresh_interval_seconds'] = 4
         home.update_config(lambda cfg: cfg['plugins']['entries']['naresh-kb']['settings'].update(kb=settings))
         api = load_plugin()

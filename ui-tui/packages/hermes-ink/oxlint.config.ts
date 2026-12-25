@@ -2,15 +2,18 @@ import { defineConfig } from 'oxlint'
 
 import { createSharedConfig } from '../../../oxlint.config.shared.mts'
 
-export default defineConfig(
-  createSharedConfig({
-    tsRules: {
-      'typescript/await-thenable': 'error',
-      'typescript/consistent-type-imports': 'off',
-      'no-constant-condition': 'off',
-      'no-empty': 'off',
-      'no-redeclare': 'off',
-      'react-hooks/exhaustive-deps': 'off'
-    }
-  })
-)
+const config = createSharedConfig({
+  tsRules: {
+    'typescript/await-thenable': 'error',
+    'typescript/consistent-type-imports': 'off',
+    'no-constant-condition': 'off',
+    'no-empty': 'off',
+    'no-redeclare': 'off',
+    'react-hooks/exhaustive-deps': 'off'
+  }
+})
+
+// Oxlint only accepts options such as typeAware in the workspace root config.
+delete config.options
+
+export default defineConfig(config)

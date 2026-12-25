@@ -73,10 +73,10 @@ class SandboxEnvironmentKey:
     def __exit__(self, *_exc):
         return False
 
-    def Close(self) -> None:  # noqa: N802 - mirrors PyHKEY
+    def Close(self) -> None:  # mirrors PyHKEY
         pass
 
-    def Detach(self) -> int:  # noqa: N802 - mirrors PyHKEY
+    def Detach(self) -> int:  # mirrors PyHKEY
         return 0
 
 

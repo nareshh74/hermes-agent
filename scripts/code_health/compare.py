@@ -475,6 +475,9 @@ def compare(base: dict[str, FileMeasure], head: dict[str, FileMeasure],
     owner_of = _owners(head_of, match)
     owned = _owned_base_hits(base, owner_of)
     moved_kept = _moved_unit_lines(base, head, base_of, match, matcher.same_body, renamed)
+    unchanged_by_path: dict[str, set[str]] = defaultdict(set)
+    for path, qual in matcher.same_body:
+        unchanged_by_path[path].add(qual)
     splits: dict[str, Split] = {}
     survived: dict[str, set[int]] = {}
     for path, hf in head.items():
@@ -482,8 +485,7 @@ def compare(base: dict[str, FileMeasure], head: dict[str, FileMeasure],
         kept, survived_lines = _line_survival(hf, base.get(bpath) if bpath else None, renamed)
         if bpath:
             survived[bpath] = survived_lines
-        unchanged = {qual for hpath, qual in matcher.same_body if hpath == path}
-        splits[path] = _split_hits(hf, kept | moved_kept.get(path, set()), unchanged)
+        splits[path] = _split_hits(hf, kept | moved_kept.get(path, set()), unchanged_by_path[path])
     _spend_departures(head, splits, base_of, _Departures(base, survived), owner_of, owned)
     findings: list[Finding] = []
     for path in sorted(head):

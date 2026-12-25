@@ -635,6 +635,35 @@ def test_hook_from_linked_worktree_runs_subdirectory_checks_against_the_worktree
     assert pre_push.main(["--repo", str(wt), "--from-stdin"]) == 0
 
 
+def test_timed_out_job_reports_failure_and_partial_output(tmp_path, monkeypatch, capsys):
+    def timed_out(argv, *, timeout, **_options):
+        raise subprocess.TimeoutExpired(argv, timeout, output=b"started\n", stderr=b"still running\n")
+
+    monkeypatch.setattr(pre_push.subprocess, "run", timed_out)
+    job = pre_push.CheckJob("health probe", ("validator",), tmp_path, timeout_s=17)
+    assert pre_push._execute_jobs([job]) == 1
+    out = capsys.readouterr().out
+    assert "started\nstill running\ntimed out after 17s" in out
+    assert "FAILED: health probe" in out
+
+
+def test_cold_health_scan_can_finish_inside_pre_push(tmp_path, monkeypatch):
+    (tmp_path / "scripts").mkdir()
+    (tmp_path / "scripts/check").touch()
+    jobs, _ = pre_push.plan_checks(
+        tmp_path, ["agent/example.py"], "base", "head", ruff_cmd=["ruff"], has_js_tools=False
+    )
+    job = next(job for job in jobs if job.label.startswith("fast guards") and "health" in job.label)
+
+    def run_scan(argv, *, timeout, **_options):
+        if timeout < 1611:
+            raise subprocess.TimeoutExpired(argv, timeout)
+        return subprocess.CompletedProcess(argv, 0, "code health: 0 blocking\n", "")
+
+    monkeypatch.setattr(pre_push.subprocess, "run", run_scan)
+    assert pre_push._run_job(job)[1:3] == (0, "code health: 0 blocking")
+
+
 def test_oxlint_job_passes_when_every_changed_file_is_ignored_by_the_workspace_config():
     """Regenerated contracts are oxlint-ignored; a push that only changes them must not fail on an empty selection."""
     oxlint = REPO / "node_modules/oxlint/bin/oxlint"
@@ -645,3 +674,10 @@ def test_oxlint_job_passes_when_every_changed_file_is_ignored_by_the_workspace_c
     (job,) = [j for j in jobs if j.label.startswith("oxlint (shared")]
     proc = subprocess.run(job.argv, cwd=job.cwd, capture_output=True, text=True, stdin=subprocess.DEVNULL, timeout=120, check=False)
     assert proc.returncode == 0, proc.stdout + proc.stderr
+
+
+@pytest.mark.parametrize(
+    "changed", ["scripts/ci/state_db_access_allowlist.tsv", "scripts/ci/check_backend_imports.py"]
+)
+def test_the_state_db_allowlist_triggers_the_full_backend_imports_guard(changed):
+    assert pre_push._full_guard_triggers([changed], [], [changed])["backend-imports"] is True

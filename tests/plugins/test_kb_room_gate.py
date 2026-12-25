@@ -31,7 +31,7 @@ class Context:
 
 
 def test_actual_room_policy_binder_denies_api_before_scope_or_search(tmp_path, monkeypatch):
-    _system, vault, homes = make_nine_profile_fixture(tmp_path)
+    _system, vault, _homes = make_nine_profile_fixture(tmp_path)
     api = plugin()
     values = settings(vault, 'alpha')
     assert api.kb_multiscope.authorized(values, 'api_server', '')

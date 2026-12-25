@@ -73,7 +73,7 @@ def fake_rows(cfg, query):
 
 
 def test_two_profiles_see_shared_and_only_their_private_canary(two_level, monkeypatch):
-    system, default, alpha, beta, vault, values = two_level
+    _system, _default, alpha, beta, _vault, values = two_level
     api = plugin()
     monkeypatch.setattr(api.kb_multiscope, 'search', fake_rows)
     alpha_cfg = api.kb_multiscope.build_scopes(alpha, values('alpha'))
@@ -95,7 +95,7 @@ def test_two_profiles_see_shared_and_only_their_private_canary(two_level, monkey
 
 
 def test_binding_rejects_wrong_home_profile_other_platform_and_sender(two_level):
-    system, default, alpha, beta, vault, values = two_level
+    _system, _default, alpha, _beta, _vault, values = two_level
     api = plugin()
     with pytest.raises(ValueError):
         api.kb_multiscope.build_scopes(alpha, values('beta'))
@@ -111,7 +111,7 @@ def test_binding_rejects_wrong_home_profile_other_platform_and_sender(two_level)
 
 
 def test_combined_top_k_and_context_budget_are_global(two_level, monkeypatch):
-    system, default, alpha, beta, vault, values = two_level
+    _system, _default, alpha, _beta, _vault, values = two_level
     api = plugin()
     data = values('alpha')
     data.update(top_k=1, max_context_chars=600)
@@ -124,7 +124,7 @@ def test_combined_top_k_and_context_budget_are_global(two_level, monkeypatch):
 
 
 def test_shared_refresh_has_one_writer_and_nonwriter_updates_private_only(two_level, monkeypatch):
-    system, default, alpha, beta, vault, values = two_level
+    _system, default, _alpha, beta, _vault, values = two_level
     api = plugin()
     calls = []
     monkeypatch.setattr(api, 'run', lambda cfg, args, **kwargs: calls.append((cfg.scope, tuple(args))) or '')
@@ -136,7 +136,7 @@ def test_shared_refresh_has_one_writer_and_nonwriter_updates_private_only(two_le
 
 
 def test_shared_refresh_lock_serializes_competing_writers(two_level, monkeypatch):
-    system, default, alpha, beta, vault, values = two_level
+    _system, default, _alpha, _beta, _vault, values = two_level
     api = plugin()
     cfg = api.kb_multiscope.build_scopes(default, values('default'))['shared']
     entered = []
@@ -157,7 +157,7 @@ def test_shared_refresh_lock_serializes_competing_writers(two_level, monkeypatch
 
 
 def test_shared_index_signature_is_canonical_while_private_overrides_remain_local(two_level):
-    system, default, alpha, beta, vault, values = two_level
+    _system, _default, alpha, beta, vault, values = two_level
     api = plugin()
     shared_model = vault.parent / 'shared-embed.gguf'
     alpha_model = vault.parent / 'alpha-embed.gguf'
@@ -194,7 +194,7 @@ def test_shared_index_signature_is_canonical_while_private_overrides_remain_loca
 
 
 def test_balanced_scope_selection_prevents_private_starvation_and_topk1_uses_best(two_level, monkeypatch):
-    system, default, alpha, beta, vault, values = two_level
+    _system, _default, alpha, _beta, vault, values = two_level
     api = plugin()
     for number in range(2, 5):
         (vault / 'shared' / f'Shared-{number}.md').write_text(
@@ -222,7 +222,7 @@ def test_balanced_scope_selection_prevents_private_starvation_and_topk1_uses_bes
 
 
 def test_internal_settings_are_keyword_only_and_plain_config_injection_is_rejected(two_level):
-    system, default, alpha, beta, vault, values = two_level
+    _system, _default, alpha, _beta, vault, values = two_level
     api = plugin()
     injected = values('alpha') | {'_state_namespace': str(alpha.parent / 'beta'), '_scope': 'shared'}
     with pytest.raises(ValueError, match='internal'):
@@ -236,7 +236,7 @@ def test_internal_settings_are_keyword_only_and_plain_config_injection_is_reject
 
 
 def test_windows_alias_segments_are_rejected_but_normal_unicode_and_spaces_are_allowed(two_level):
-    system, default, alpha, beta, vault, values = two_level
+    _system, _default, alpha, _beta, vault, values = two_level
     api = plugin()
     cfg = api.kb_multiscope.build_scopes(alpha, values('alpha'))['private']
     (vault / 'profiles' / 'alpha' / 'Folder ü').mkdir()
@@ -249,7 +249,7 @@ def test_windows_alias_segments_are_rejected_but_normal_unicode_and_spaces_are_a
 
 
 def test_missing_private_scope_and_multimodal_text_still_recall_shared(two_level, monkeypatch):
-    system, default, alpha, beta, vault, values = two_level
+    _system, _default, alpha, _beta, vault, values = two_level
     api = plugin()
     configs = api.kb_multiscope.build_scopes(alpha, values('alpha'))
     provision(api, {'shared': configs['shared']})
@@ -263,7 +263,7 @@ def test_missing_private_scope_and_multimodal_text_still_recall_shared(two_level
 
 
 def test_private_refresh_failure_does_not_skip_shared_owner_cycle(two_level, monkeypatch):
-    system, default, alpha, beta, vault, values = two_level
+    _system, default, _alpha, _beta, _vault, values = two_level
     api = plugin()
     calls = []
 
@@ -282,7 +282,7 @@ def test_private_refresh_failure_does_not_skip_shared_owner_cycle(two_level, mon
 
 
 def test_shared_reader_writes_only_profile_local_scope_status(two_level, monkeypatch):
-    system, default, alpha, beta, vault, values = two_level
+    _system, _default, alpha, _beta, _vault, values = two_level
     api = plugin()
     configs = api.kb_multiscope.build_scopes(alpha, values('alpha'))
     provision(api, configs)
@@ -296,7 +296,7 @@ def test_shared_reader_writes_only_profile_local_scope_status(two_level, monkeyp
 
 
 def test_authorization_matches_documented_runtime_surfaces_and_exact_sender_identity(two_level):
-    system, default, alpha, beta, vault, values = two_level
+    _system, _default, _alpha, _beta, _vault, values = two_level
     api = plugin()
     data = values('alpha')
     for platform in ['cli', 'tui', 'desktop', 'api_server']:
@@ -308,7 +308,7 @@ def test_authorization_matches_documented_runtime_surfaces_and_exact_sender_iden
 
 
 def test_model_provenance_is_verified_only_at_refresh(two_level, monkeypatch):
-    system, default, alpha, beta, vault, values = two_level
+    _system, _default, alpha, _beta, vault, values = two_level
     api = plugin()
     model = vault.parent / 'embed.gguf'
     model.write_bytes(b'pinned model')

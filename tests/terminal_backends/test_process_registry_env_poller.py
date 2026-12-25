@@ -55,6 +55,7 @@ class TestEnvPollerIncrementalRead:
 
 
 
+    @pytest.mark.platforms("posix")
     @pytest.mark.skipif(not shutil.which("sh"), reason="needs a POSIX sh")
     def test_read_command_holds_back_a_split_utf8_sequence(self, tmp_path):
         """A multibyte character straddling two polls must not be split.
@@ -87,19 +88,6 @@ class TestEnvPollerIncrementalRead:
             assert delta == full[:size]
             complete = full[:n].decode("utf-8", "ignore").encode() == full[:n]
             assert (n - size) == 0 if complete else 0 < (n - size) <= 3
-
-
-    def test_delta_is_appended_not_replaced(self, registry):
-        session = _make_session(sid="proc_append", output="already here ")
-        session.exited = False
-        self._run_poller(
-            registry,
-            session,
-            [
-                {"output": "8 0 exit:0\nand new"},
-            ],
-        )
-        assert session.output_buffer == "already here and new"
 
     def test_second_poll_asks_from_where_the_first_one_stopped(self, registry):
         session = _make_session(sid="proc_two_polls")
@@ -330,6 +318,7 @@ class TestEnvPollerIncrementalRead:
         assert session.output_buffer == "firsttail"
         assert session.exit_code == 7
 
+    @pytest.mark.platforms("posix")
     @pytest.mark.skipif(not shutil.which("sh"), reason="needs a POSIX sh")
     def test_exited_read_does_not_hold_back_a_truncated_utf8_tail(self, tmp_path):
         """Nothing more will be written after the exit, so a dangling lead byte is

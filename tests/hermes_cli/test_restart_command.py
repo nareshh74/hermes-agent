@@ -60,7 +60,7 @@ def test_windows_relaunch_wait_survives_exit_watchdog():
     import os, subprocess, sys
     repo = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
     env = {k: v for k, v in os.environ.items() if k != "PYTEST_CURRENT_TEST"}
-    p = subprocess.run([sys.executable, "-c", _WAIT_SRC.format(repo=repo)], env=env, timeout=60)
+    p = subprocess.run([sys.executable, "-c", _WAIT_SRC.format(repo=repo)], env=env, timeout=60, check=False)
     assert p.returncode == 7
 
 

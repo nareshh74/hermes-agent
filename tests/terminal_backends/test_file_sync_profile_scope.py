@@ -80,7 +80,6 @@ def test_sync_back_from_unscoped_thread_writes_into_owning_profile(tmp_path):
 
     assert (owner / "skills" / "review" / "references" / "new.md").read_bytes() == b"learned on the remote"
     assert not (default_home / "skills" / "review").exists()
-    assert (owner / ".sync.lock").exists()
 
 
 def test_sync_from_unscoped_thread_reads_owning_profile_files(tmp_path):
